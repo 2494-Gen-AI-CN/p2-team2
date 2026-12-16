@@ -1,0 +1,21 @@
+employee_id,name,email,title,role,department,worker_type,manager_id,start_date,contract_end_date,status,training_complete,mfa_enabled
+E001,Tony Stark,tony.stark@example.com,Head of Engineering,Software Developer,Engineering,employee,,2019-03-04,,active,yes,yes
+E002,Arthur Morgan,arthur.morgan@example.com,Engineering Team Lead,Software Developer,Engineering,employee,E001,2021-06-14,,on_leave,yes,yes
+E003,Hermione Granger,hermione.granger@example.com,Software Developer,Software Developer,Engineering,employee,E002,2023-09-11,,active,yes,yes
+E004,Peter Parker,peter.parker@example.com,Software Developer,Software Developer,Engineering,employee,E002,2026-12-07,,active,no,no
+E005,Leia Organa,leia.organa@example.com,Head of Support,Support Agent,Support,employee,,2020-01-20,,active,yes,yes
+E006,Samwise Gamgee,samwise.gamgee@example.com,Support Agent,Support Agent,Support,employee,E005,2024-02-05,,active,yes,yes
+E007,Luna Lovegood,luna.lovegood@example.com,Support Agent,Support Agent,Support,employee,E005,2026-12-21,,pending_start,no,no
+E008,Bruce Wayne,bruce.wayne@example.com,Head of Finance,Finance Analyst,Finance,employee,,2018-08-13,,active,yes,yes
+E009,Frodo Baggins,frodo.baggins@example.com,Finance Analyst,Finance Analyst,Finance,employee,E008,2022-04-25,,active,yes,yes
+E010,Don Draper,don.draper@example.com,Head of Sales,Sales Representative,Sales,employee,,2019-11-18,,active,yes,yes
+E011,Jim Halpert,jim.halpert@example.com,Sales Representative,Sales Representative,Sales,employee,E010,2023-01-16,,active,yes,yes
+E012,Dwight Schrute,dwight.schrute@example.com,Sales Representative,Sales Representative,Sales,employee,E010,2025-10-06,,active,yes,yes
+E013,Toby Flenderson,toby.flenderson@example.com,Head of HR,HR Coordinator,HR,employee,,2020-07-06,,active,yes,yes
+E014,Pam Beesly,pam.beesly@example.com,HR Coordinator,HR Coordinator,HR,employee,E013,2024-09-09,,active,yes,yes
+C001,Neo Anderson,neo.anderson@example.com,Contract Developer,Software Developer,Engineering,contractor,E001,2026-10-05,2027-03-31,active,yes,yes
+C002,Jon Snow,jon.snow@example.com,Contract Support Agent,Support Agent,Support,contractor,E005,2026-12-14,2027-02-26,pending_training,no,no
+C003,John Wick,john.wick@example.com,Contract Finance Analyst,Finance Analyst,Finance,contractor,E008,2026-07-06,2026-12-31,active,yes,yes
+C004,Katniss Everdeen,katniss.everdeen@example.com,Contract Sales Representative,Sales Representative,Sales,contractor,E010,2026-09-14,2027-06-30,active,yes,yes
+E015,Ron Swanson,ron.swanson@example.com,Finance Analyst,Finance Analyst,Finance,employee,E008,2022-05-02,,suspended,yes,yes
+C005,Sherlock Holmes,sherlock.holmes@example.com,Contract Developer,Software Developer,Engineering,contractor,E001,2026-03-02,2026-11-30,expired,yes,yes
