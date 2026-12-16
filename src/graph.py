@@ -95,26 +95,42 @@ def reviewer(state: AgentState) -> dict:
         return {"review": {"approved": False, "feedback": "(stub) needs more detail"}}
     return{"review": {"approved": True, "feedback":""}}
 
-def human_approval(state:AgentState)->dict:
-    """pause the graph and show a person what is about to happen (R-10)."""
-    decision = interrupt({"pending_action": state["pending_action"]})
-    return{"approval": decision, "path":["human_approval"]}
+def human_approval(state: AgentState) -> dict:
+    """Pause the graph and show a person what is about to happen (R-10)."""
+    decision = interrupt({
+        "pending_action": state["pending_action"],
+        "notice": "SIMULATED action: nothing will happen in the real world.",
+    })
+    ok = isinstance(decision, dict)
+    approved = ok and decision.get("approved") is True   # only a real True approves
+    comment = str(decision.get("comment", "")) if ok else ""
+    return {"approval": {"approved": approved, "comment": comment}, "path": ["human_approval"]}
 
-def execute_action(state:AgentState)->dict:
-    """Run the simulated write tool. Reachable only through human_approval"""
-    #STUB: Paul's write tool is called here
-    text ="SIMULATED: access task created. nothing happend in the real-world"
+def execute_action(state: AgentState) -> dict:
+    """Run the simulated write tool. Reachable only through human_approval."""
+    approval = state.get("approval") or {}
+    if approval.get("approved") is not True:    # the line to point to for R-10
+        raise PermissionError("write attempted without an approved pause")
+    # STUB: B's write tool (R-08) is called here
+    text = "SIMULATED: access task created. Nothing happened in the real world."
     return {"outcome": "submitted_simulated", **reply(text)}
 
 def escalate(state:AgentState)-> dict:
-    """Hand the request to a person (looop limit reached or route needs a human)"""
-    text = "I could not complete this automatically, so it has been passed to a person."
+    """Hand the request to a person (loop limit reached or route needs a human)"""
+    text = ("I could not complete this request automatically, so it needs review by a person. "
+            "(Simulated: nothing has actually been sent to anyone.)")
     return{"outcome": "escalated_to_person", **reply(text)}
 
 def rejected(state:AgentState) -> dict:
     """The person rejected the action at the approval pause"""
     text = "The action was rejected, so nothing was submitted. "
     return{"outcome":"rejected_by_person", **reply(text)}
+
+def needs_manager_approval(state: AgentState) -> dict:
+    """The request has no manager approval, so it is not processed (ACC-003)."""
+    text = ("This request cannot be processed yet because it has no manager approval. "
+            "Please ask your manager to approve it in the IT service portal.")
+    return {"outcome": "blocked_no_approval", **reply(text)}
 
 def handle_error(state:AgentState)->dict:
     """End at the named error outcome with a message the user can read"""
@@ -129,15 +145,15 @@ def go(next_node:str):
         return "handle_error" if state.get("error") else next_node
     return router
 
-def after_triage(state:AgentState)->str:
+def after_triage(state: AgentState) -> str:
     if state.get("error"):
         return "handle_error"
-    return{
+    return {
         "policy_question": "answer_from_docs",
-        "standard_employee":"planner",
-        "contractor":"planner",
-        "privileged_access":"planner",
-        "manager_approval_missing": "escalate",
+        "standard_employee": "planner",
+        "contractor": "planner",
+        "privileged_access": "planner",
+        "manager_approval_missing": "needs_manager_approval",
     }[state["route"]]
 
 def after_reviewer(state:AgentState)->str:
@@ -163,15 +179,17 @@ def build_graph(checkpointer=None):
         ("mask_pii", mask_pii), ("triage", triage), ("answer_from_docs", answer_from_docs),
         ("planner", planner), ("reviewer", reviewer), ("execute_action", execute_action),
         ("escalate", escalate), ("rejected", rejected), ("handle_error", handle_error),
+        ("needs_manager_approval", needs_manager_approval),
     ]:
-       g.add_node(name, safe(name, fn))
+        g.add_node(name, safe(name, fn))
+    # Not wrapped in safe(): interrupt() works by raising an exception that must pass through.
     g.add_node("human_approval", human_approval)
 
     g.add_edge(START, "mask_pii")
     g.add_conditional_edges("mask_pii", go("triage"), ["triage", "handle_error"])
     g.add_conditional_edges(
-       "triage", after_triage,
-       ["answer_from_docs", "planner", "escalate", "handle_error"],
+        "triage", after_triage,
+        ["answer_from_docs", "planner", "needs_manager_approval", "handle_error"],
     )
     g.add_conditional_edges("answer_from_docs", go(END), [END, "handle_error"])
     g.add_conditional_edges("planner", go("reviewer"), ["reviewer", "handle_error"])
@@ -182,7 +200,7 @@ def build_graph(checkpointer=None):
     g.add_conditional_edges("human_approval", after_approval, ["execute_action", "rejected"])
     g.add_conditional_edges("execute_action", go(END), [END, "handle_error"])
 
-    for terminal in ("escalate", "rejected", "handle_error"):
+    for terminal in ("escalate", "rejected", "handle_error", "needs_manager_approval"):
         g.add_edge(terminal, END)
 
     return g.compile(checkpointer=checkpointer or MemorySaver())

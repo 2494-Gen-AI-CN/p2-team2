@@ -23,6 +23,7 @@ Outcome = Literal[
     "submitted_simulated", #simulated task created after human approval
     "rejected_by_person", #human said no at the approval pause
     "escalated_to_person", # review loop has hit its limit, or route needs a human
+    "blocked_no_approval", #Request not processed: manager approval missing
     "unknown", # documents don't have the answer
     "error", # tool or model failure
 ]
@@ -42,6 +43,7 @@ class PendingAction(TypedDict):
     action: str
     employee_id: str
     system: str
+    access_level: str
     details: str
     simulated: bool #Always true, the UI must say simulated
 
