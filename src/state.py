@@ -24,6 +24,7 @@ Outcome = Literal[
     "rejected_by_person", #human said no at the approval pause
     "escalated_to_person", # review loop has hit its limit, or route needs a human
     "blocked_no_approval", #Request not processed: manager approval missing
+    "blocked_account_status", #Account is not active. 
     "unknown", # documents don't have the answer
     "error", # tool or model failure
 ]
@@ -64,6 +65,7 @@ class AgentState(TypedDict, total=False):
     """The state"""
     #conversation memory (r-12)
     messages:Annotated[list, add_messages]
+    employee_id: str
 
     #input
     message:str

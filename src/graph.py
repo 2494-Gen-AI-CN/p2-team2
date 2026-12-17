@@ -9,9 +9,56 @@ from langgraph.graph import END, START, StateGraph
 from langgraph.types import interrupt
 
 from src.state import RESET, MAX_ATTEMPTS, AgentState, fresh_request
+from src.masking import mask
+
+import csv
+from pathlib import Path
 
 log = logging.getLogger(__name__)
 
+EMPLOYEES_CSV = Path(__file__).resolve().parents[1] / "data" / "employees.csv"
+
+STATUS_MESSAGES = {
+    "on_leave": "This account is switched off while the employee is on leave. "
+                "Access can be restored only with manager and HR approval (ACC-004).",
+    "suspended": "This account is suspended, so no access can be requested (ACC-004).",
+    "expired": "This contract has ended, so access has expired. It must be requested "
+               "again from the start (CON-002).",
+    "pending_start": "This person has not started yet. Standard role access is "
+                     "granted automatically on the start date (ACC-001).",
+    "pending_training": "Security awareness training must be completed before access "
+                        "to any internal system is given (CON-001).",
+}
+
+def _find_employee(employee_id:str) -> dict |None:
+    """STUB for B's read-only tool (R-08). Returns the CSV row, or None"""
+    with open(EMPLOYEES_CSV, newline="", encoding="utf8") as f:
+        for row in csv.DictReader(f):
+            if row["employee_id"] == employee_id:
+                return row
+    return None
+
+def lookup_employee(state:AgentState) ->dict:
+    """read-only tool step: load the requester's record (R08)"""
+    emp_id = state.get("employee_id", "")
+    row = _find_employee(emp_id)
+    if row is None:
+        return {"error": f"I could not find an employee with id '{emp_id}'. "
+                "Please check the id and try again. "}
+    return{"record": {k: v for k, v in row.items() if k !="email"}}
+
+def blocked_account(state:AgentState)->dict:
+    """The account is not active, so the request is not processed. """
+    status = state["record"]["status"]
+    text = STATUS_MESSAGES.get(status, "This account is not active, so the request cannot be processed.")
+    return{"outcome": "blocked_account_status", **reply(text)}
+
+def after_lookup(state:AgentState) -> str:
+    if state.get("error"):
+        return "handle_error"
+    if state["record"]["status"] != "active":
+        return "blocked_account"
+    return "planner"
 # --------------------------------------------------------------------------
 # Failure handling (R-11): any exception inside a node becomes a readable
 # error in the state, and the router sends the request to handle_error.
@@ -42,7 +89,7 @@ def reply(text:str) -> dict:
 def mask_pii(state:AgentState) ->dict:
     """Start a fresh request and mask emails and phones before any model sees them"""
     msg = state["message"]
-    masked = msg
+    masked = mask(msg)
     return{**fresh_request(msg), "masked_message":masked, "path":[RESET, "mask_pii"]}
 
 def triage(state: AgentState) ->dict:
@@ -78,11 +125,12 @@ def planner(state:AgentState) -> dict:
     return{
         "attempts": attempts,
         "draft": f"(stub) draft #{attempts}",
-        "pending_action":{
+        "pending_action": {
             "action": "create_access_task",
-            "employee_id": "E-000",
-            "system":"stub-system",
-            "details": "Create an access task(stub)", 
+            "employee_id": state.get("employee_id", ""),
+            "system": "stub-system",
+            "access_level": "standard",
+            "details": "Create an access task (stub)",
             "simulated": True
         },
     }
@@ -150,9 +198,9 @@ def after_triage(state: AgentState) -> str:
         return "handle_error"
     return {
         "policy_question": "answer_from_docs",
-        "standard_employee": "planner",
-        "contractor": "planner",
-        "privileged_access": "planner",
+        "standard_employee": "lookup_employee",
+        "contractor": "lookup_employee",
+        "privileged_access": "lookup_employee",
         "manager_approval_missing": "needs_manager_approval",
     }[state["route"]]
 
@@ -165,18 +213,18 @@ def after_reviewer(state:AgentState)->str:
         return "escalate"
     return "planner"
 
-def after_approval(state:AgentState)->str:
-    return "execute_action" if state["approval"]["approved"] else "rejected"
+def after_approval(state: AgentState) -> str:
+    return "execute_action" if state["approval"]["approved"] is True else "rejected"
 
 # --------------------------------------------------------------------------
 # Build
 # --------------------------------------------------------------------------
-
 def build_graph(checkpointer=None):
     g = StateGraph(AgentState)
 
     for name, fn in [
         ("mask_pii", mask_pii), ("triage", triage), ("answer_from_docs", answer_from_docs),
+        ("lookup_employee", lookup_employee), ("blocked_account", blocked_account),
         ("planner", planner), ("reviewer", reviewer), ("execute_action", execute_action),
         ("escalate", escalate), ("rejected", rejected), ("handle_error", handle_error),
         ("needs_manager_approval", needs_manager_approval),
@@ -189,9 +237,11 @@ def build_graph(checkpointer=None):
     g.add_conditional_edges("mask_pii", go("triage"), ["triage", "handle_error"])
     g.add_conditional_edges(
         "triage", after_triage,
-        ["answer_from_docs", "planner", "needs_manager_approval", "handle_error"],
+        ["answer_from_docs", "lookup_employee", "needs_manager_approval", "handle_error"],
     )
     g.add_conditional_edges("answer_from_docs", go(END), [END, "handle_error"])
+    g.add_conditional_edges(
+        "lookup_employee", after_lookup, ["planner", "blocked_account", "handle_error"])
     g.add_conditional_edges("planner", go("reviewer"), ["reviewer", "handle_error"])
     g.add_conditional_edges(
         "reviewer", after_reviewer,
@@ -200,7 +250,8 @@ def build_graph(checkpointer=None):
     g.add_conditional_edges("human_approval", after_approval, ["execute_action", "rejected"])
     g.add_conditional_edges("execute_action", go(END), [END, "handle_error"])
 
-    for terminal in ("escalate", "rejected", "handle_error", "needs_manager_approval"):
+    for terminal in ("escalate", "rejected", "handle_error",
+                     "needs_manager_approval", "blocked_account"):
         g.add_edge(terminal, END)
 
     return g.compile(checkpointer=checkpointer or MemorySaver())
