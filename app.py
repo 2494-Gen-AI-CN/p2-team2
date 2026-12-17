@@ -30,12 +30,17 @@ if st.sidebar.button("New Conversation"):
 if "logged_request_ids" not in st.session_state:
     st.session_state.logged_request_ids = set()
 
+employee_id = st.sidebar.text_input("Employee ID", value="E001")
+
 #Submit only the new message. graph adds its masked version to memory
 prompt = st.chat_input("Ask a question or request access")
 if prompt:
     st.session_state.active_request_id = str(uuid.uuid4())
     st.session_state.active_request_message = prompt
-    graph.invoke({"message": prompt}, config)
+    graph.invoke(
+    {"message": prompt, "employee_id": employee_id},
+    config,
+)
     st.rerun()
 
 snapshot = graph.get_state(config)
@@ -70,6 +75,7 @@ if values:
     st.write("Route:", values.get("route", ""))
     st.write("Outcome:", values.get("outcome", ""))
     st.write("Sources:", values.get("retrieved_ids", []))
+    st.write("Cited sources:", values.get("cited_ids", []))
     st.write("Graph path:", " → ".join(values.get("path", [])))
 
 if snapshot.next:
