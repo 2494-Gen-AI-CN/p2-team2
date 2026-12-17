@@ -2,10 +2,10 @@ from pydantic import BaseModel, Field
 
 class GroundResponse(BaseModel):
     answer: str = Field(
-        description="The answer to the question.",
+        description="The answer to the user's question, based only on the retrieved context.",
     )
-    cited_id: list[str] = Field(
-        description="The citation id of the question.",
+    cited_ids: list[str] = Field(
+        description="The IDs of the retrieved policy documents that support the answer.",
     )
 
 class ReviewDecision(BaseModel):
