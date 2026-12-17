@@ -5,7 +5,7 @@ from langchain_text_splitters import RecursiveCharacterTextSplitter
 from langchain_aws import BedrockEmbeddings
 from langchain_chroma import Chroma
 
-from config import AWS_PROFILE, REGION, EMBED_MODEL_ID, CHROMA_DIR, COLLECTION_NAME, DOCS_DIR
+from src.config import AWS_PROFILE, REGION, EMBED_MODEL_ID, CHROMA_DIR, COLLECTION_NAME, DOCS_DIR
 
 REQUIRED_FIELDS = ("doc_id", "title", "category", "audience")
 

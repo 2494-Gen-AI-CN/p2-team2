@@ -10,6 +10,8 @@ from langgraph.types import interrupt
 
 from src.state import RESET, MAX_ATTEMPTS, AgentState, fresh_request
 from src.masking import mask
+from src.retriever import make_retriever, retrieve_documents, format_results
+from src.chain import make_grounded_chain, validate_citations
 
 import csv
 from pathlib import Path
@@ -90,8 +92,10 @@ def mask_pii(state:AgentState) ->dict:
     """Start a fresh request and mask emails and phones before any model sees them"""
     msg = state["message"]
     masked = mask(msg)
+    employee_id = state.get("employee_id")
     return {
         **fresh_request(msg),
+        "employee_id": employee_id,
         "masked_message": masked,
         "messages": [("user", masked)],
         "path": [RESET, "mask_pii"],
@@ -115,7 +119,7 @@ def triage(state: AgentState) ->dict:
 def answer_from_docs(state: AgentState) -> dict:
     """Answer from retrieved documents, using conversation history to resolve follow-ups."""
     if "[unknown]" in state["masked_message"].lower():
-        text = "I don't know."
+        text = "I do not know."
         return {"answer": text, "outcome": "unknown", **reply(text)}
 
     history = state.get("messages", [])[:-1]  # Exclude the current user message
@@ -134,15 +138,41 @@ def answer_from_docs(state: AgentState) -> dict:
             f"Follow-up question: {question}"
         )
 
-    # TODO: Replace this stub with the grounded-answer chain call.
-    # Pass `question` and state["retrieved_text"] to the chain.
-    text = "(stub) Answer from the documents"
+    retriever = make_retriever(k=3)
+    documents = retrieve_documents(question, retriever)
+    results = format_results(documents)
+
+    context = results["context"]
+    sources = results["sources"]
+
+    chain = make_grounded_chain()
+    response = chain.invoke(
+        {
+            "context": context,
+            "sources": sources,
+            "question": question
+        }
+    )
+
+    bad_citations = validate_citations(response, sources)
+    cited = [i for i in response.cited_ids if i not in bad_citations]
+    if bad_citations:
+        log.warning("cited ids that were not retrieved: %s", bad_citations)
+
+    text = response.answer
+
+    if text.strip().rstrip(".").lower() == "i do not know":
+        text, cited, outcome = "I do not know.", [], "unknown"
+    else:
+        outcome = "answered"
 
     return {
+        "retrieved_text": context,
+        "retrieved_ids": sources,
         "answer": text,
-        "cited_ids": ["POL-001"],
-        "retrieved_ids": ["POL-001"],
-        "outcome": "answered",
+        "cited_ids": cited,
+        "bad_citations": bad_citations,
+        "outcome": outcome,
         **reply(text),
     }
 
