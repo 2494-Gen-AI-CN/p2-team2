@@ -15,7 +15,7 @@ def send(graph, text:str, thread_id: str, auto_approve:bool |None = None) ->dict
             approved = input("  Approve? [y/n] ").strip().lower() == "y"
         else:
             approved = auto_approve
-        graph.invoke(Command(resume={"approved": approved, "comment": ""}), config)
+        graph.invoke({"message": text}, config)
         snap = graph.get_state(config)
 
     values = snap.values

@@ -90,7 +90,12 @@ def mask_pii(state:AgentState) ->dict:
     """Start a fresh request and mask emails and phones before any model sees them"""
     msg = state["message"]
     masked = mask(msg)
-    return{**fresh_request(msg), "masked_message":masked, "path":[RESET, "mask_pii"]}
+    return {
+        **fresh_request(msg),
+        "masked_message": masked,
+        "messages": [("user", masked)],
+        "path": [RESET, "mask_pii"],
+    }
 
 def triage(state: AgentState) ->dict:
     """Classify the request into one route"""
@@ -107,14 +112,39 @@ def triage(state: AgentState) ->dict:
         route="standard_employee"
     return {"route": route}
 
-def answer_from_docs(state:AgentState) ->dict:
-    """Answer only from retrieved documents, or say 'i don't know'"""
-    if "[unknown]" in state["masked_message"].lower(): #Paul's grounded chain (r-03)
+def answer_from_docs(state: AgentState) -> dict:
+    """Answer from retrieved documents, using conversation history to resolve follow-ups."""
+    if "[unknown]" in state["masked_message"].lower():
         text = "I don't know."
-        return{"answer": text, "outcome": "unknown", **reply(text)}
+        return {"answer": text, "outcome": "unknown", **reply(text)}
+
+    history = state.get("messages", [])[:-1]  # Exclude the current user message
+    previous_user_messages = [
+        str(msg.content)
+        for msg in history
+        if getattr(msg, "type", "") == "human"
+    ]
+
+    question = state["masked_message"]
+    followup = question.lower().startswith(("and ", "what about", "how about", "that"))
+
+    if followup and previous_user_messages:
+        question = (
+            f"Earlier question: {previous_user_messages[-1]}\n"
+            f"Follow-up question: {question}"
+        )
+
+    # TODO: Replace this stub with the grounded-answer chain call.
+    # Pass `question` and state["retrieved_text"] to the chain.
     text = "(stub) Answer from the documents"
-    return {"answer": text, "cited_ids": ["POL-001"], "retrieved_ids": ["POL-001"], 
-            "outcome": "answered", **reply(text)}
+
+    return {
+        "answer": text,
+        "cited_ids": ["POL-001"],
+        "retrieved_ids": ["POL-001"],
+        "outcome": "answered",
+        **reply(text),
+    }
 
 def planner(state:AgentState) -> dict:
     """Use the read tool and retrieved policy to draft a recommended action"""
