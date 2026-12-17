@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from typing import Annotated, Literal, TypedDict
 from langgraph.graph.message import add_messages
+from langchain_core.messages import AnyMessage
 
 # --------------------------------------------------------------------------
 # Constants: routes, outcomes, limits.
@@ -64,15 +65,15 @@ def append_or_reset(current: list[str] | None, update: list[str] | None) -> list
 class AgentState(TypedDict, total=False):
     """The state"""
     #conversation memory (r-12)
-    messages:Annotated[list, add_messages]
-    employee_id: str
+    messages:Annotated[list[AnyMessage], add_messages]
+    employee_id: str | None
 
     #input
     message:str
     masked_message:str
 
     #routing
-    route:Route
+    route:Route | None
 
     #Retrieval and Grounded answer
     retrieved_ids: list[str] #ids of documents 
@@ -82,19 +83,19 @@ class AgentState(TypedDict, total=False):
     bad_citations:list[str] #flagged
 
     #record lookup
-    record: dict
+    record: dict[str,str]
 
     #work and review loop (r7, r9)
     draft:str
-    review: ReviewResult
+    review: ReviewResult |None
     attempts: int
 
     #Human approval (r10)
     pending_action:PendingAction
-    approval:Approval
+    approval:Approval | None
 
     #Result(r5, r11)
-    outcome:Outcome
+    outcome:Outcome | None
     error:str # NOT a traceback
     path:Annotated[list[str], append_or_reset] #node names visited
 
@@ -103,7 +104,7 @@ class AgentState(TypedDict, total=False):
 # the checkpointer keeps the previous turn's values for the same thread.
 # `messages` is deliberately NOT reset: that is the conversation memory.
 # --------------------------------------------------------------------------
-def fresh_request(message:str) -> dict:
+def fresh_request(message:str) -> AgentState:
     return{
         "message": message,
         "masked_message": "",
