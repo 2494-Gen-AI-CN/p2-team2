@@ -1,7 +1,7 @@
-"""Graph skeleton (R-05). Wiring, routing, review loop, approval pause, checkpointer
-    and failure path are REAL. Node bodies marked STUB are placeholders 
-    that will be replaced one at a time."""
+"""Employee access assistant graph (R-05).
 
+Wires routing, retrieval, review, human approval, checkpointing, and failure handling.
+"""
 from __future__ import annotations
 import logging
 from langgraph.checkpoint.memory import MemorySaver
@@ -207,8 +207,15 @@ def reviewer(state: AgentState) -> dict:
     """Check the draft against policy and record facts"""
     text = state["masked_message"].lower() 
     attempts = state.get("attempts", 0)
-    if "[always_reject]" in text or ("[force_review_fail]" in text and attempts < 2):
-        return {"review": {"approved": False, "feedback": "(stub) needs more detail"}}
+    if "[always_reject]" in text or (
+    "[force_review_fail]" in text and attempts < 2
+    ):
+        return {
+            "review": {
+                "approved": False,
+                "feedback": "The draft needs more detail to satisfy the access request.",
+            }
+        }
 
     record = state["record"]
 
@@ -232,8 +239,12 @@ def reviewer(state: AgentState) -> dict:
         "pending_action": state["pending_action"],
     })
            
-    return{"review": {"approved": result.approved, "feedback":result.feedback}}
-
+    return {
+    "review": {
+        "approved": result.approved,
+        "feedback": result.feedback,
+    }
+}
 def human_approval(state: AgentState) -> dict:
     """Pause the graph and show a person what is about to happen (R-10)."""
     decision = interrupt({

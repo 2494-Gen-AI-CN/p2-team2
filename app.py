@@ -38,9 +38,9 @@ if prompt:
     st.session_state.active_request_id = str(uuid.uuid4())
     st.session_state.active_request_message = prompt
     graph.invoke(
-    {"message": prompt, "employee_id": employee_id},
-    config,
-)
+        {"message": prompt, "employee_id": employee_id},
+        config,
+    )
     st.rerun()
 
 snapshot = graph.get_state(config)
@@ -73,10 +73,21 @@ for message in values.get("messages", []):
 if values:
     st.subheader("Request details")
     st.write("Route:", values.get("route", ""))
-    st.write("Outcome:", values.get("outcome", ""))
+    outcome = values.get("outcome")
+    if outcome is None and snapshot.next:
+        outcome = "awaiting_approval"
+    st.write("Outcome:", outcome or "")
     st.write("Sources:", values.get("retrieved_ids", []))
     st.write("Cited sources:", values.get("cited_ids", []))
     st.write("Graph path:", " → ".join(values.get("path", [])))
+
+    approval = values.get("approval") or {}
+    if approval.get("comment"):
+        st.write("Approval comment:", approval["comment"])
+
+    review = values.get("review") or {}
+    if review.get("feedback"):
+        st.write("Review feedback:", review["feedback"])
 
 if snapshot.next:
     interrupt_info = snapshot.tasks[0].interrupts[0].value
@@ -88,15 +99,17 @@ if snapshot.next:
 
     approve_col, reject_col = st.columns(2)
 
+    comment = st.text_input("Approval comment (optional)")
+
     if approve_col.button("Approve simulated action"):
         graph.invoke(
-            Command(resume={"approved": True, "comment": ""}),
+            Command(resume={"approved": True, "comment": comment}),
             config,
         )
         st.rerun()
     if reject_col.button("Reject action"):
         graph.invoke(
-            Command(resume={"approved":False, "comment": ""}),
+           Command(resume={"approved": False, "comment": comment}),
             config,
         )
         st.rerun()
