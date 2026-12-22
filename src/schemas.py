@@ -1,4 +1,5 @@
 from pydantic import BaseModel, Field
+from typing import Literal
 
 class GroundResponse(BaseModel):
     answer: str = Field(
@@ -14,6 +15,32 @@ class ReviewDecision(BaseModel):
                            )
     feedback: str = Field(
         description="The feedback of the review."
+    )
+
+class pendingAction(BaseModel):
+    action: str
+    employee_id: str
+    system: str
+    access_level: str = Field(
+        description="The explicitly requested access level. If none is specified, use 'unspecified'. Never guess."
+    )
+    details: str
+    simulated: bool
+
+class WorkerDecision(BaseModel):
+    draft: str = Field(
+        description="Explanation of the proposed action."
+    )
+    pending_action: pendingAction = Field(
+        description="The proposed action."
+    )
+
+class TriageDecision(BaseModel):
+    route: Literal["policy_question", "standard_employee", "contractor", "privileged_access", "manager_approval_missing"] = Field(
+        description="The one route that best fits the request."
+    )
+    reason: str = Field(
+        description="One short sentence explaining the choice."
     )
 
 class OnBoardingState(BaseModel):

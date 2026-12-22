@@ -226,3 +226,5 @@ __marimo__/
 # ChromaDB
 chroma/
 src/chroma/
+
+data/access_tasks.json

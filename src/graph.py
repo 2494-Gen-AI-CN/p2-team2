@@ -11,14 +11,10 @@ from langgraph.types import interrupt
 from src.state import RESET, MAX_ATTEMPTS, AgentState, fresh_request
 from src.masking import mask
 from src.retriever import make_retriever, retrieve_documents, format_results
-from src.chain import make_grounded_chain, validate_citations
-
-import csv
-from pathlib import Path
+from src.chain import make_grounded_chain, validate_citations, make_triage_chain, make_review_chain, make_worker_chain
+from src.tools import find_employee, create_access_task
 
 log = logging.getLogger(__name__)
-
-EMPLOYEES_CSV = Path(__file__).resolve().parents[1] / "data" / "employees.csv"
 
 STATUS_MESSAGES = {
     "on_leave": "This account is switched off while the employee is on leave. "
@@ -32,18 +28,20 @@ STATUS_MESSAGES = {
                         "to any internal system is given (CON-001).",
 }
 
-def _find_employee(employee_id:str) -> dict |None:
-    """STUB for B's read-only tool (R-08). Returns the CSV row, or None"""
-    with open(EMPLOYEES_CSV, newline="", encoding="utf8") as f:
-        for row in csv.DictReader(f):
-            if row["employee_id"] == employee_id:
-                return row
-    return None
+def clean_test_markers(message: str) -> str:
+    """Remove special testing labels from user's message"""
+    markers = ["[force_error]", "[force_review_fail]", "[always_reject]"]
+
+    for marker in markers:
+        message = message.replace(marker, "")
+
+    return message.strip()
+
 
 def lookup_employee(state:AgentState) ->dict:
     """read-only tool step: load the requester's record (R08)"""
     emp_id = state.get("employee_id", "")
-    row = _find_employee(emp_id)
+    row = find_employee(emp_id)
     if row is None:
         return {"error": f"I could not find an employee with id '{emp_id}'. "
                 "Please check the id and try again. "}
@@ -102,19 +100,13 @@ def mask_pii(state:AgentState) ->dict:
     }
 
 def triage(state: AgentState) ->dict:
-    """Classify the request into one route"""
-    text = state["masked_message"].lower() #Thanu's model-based classifier goes here
-    if "no manager approval" in text:
-        route="manager_approval_missing"
-    elif "policy" in text or "how do i" in text or "what is" in text:
-        route="policy_question"
-    elif "contractor" in text:
-        route="contractor"
-    elif "production" in text or "admin" in text or "privileged" in text:
-        route = "privileged_access"
-    else:
-        route="standard_employee"
-    return {"route": route}
+    """Classify the request into one route using the LLM"""
+    triage_chain = make_triage_chain()
+    decision = triage_chain.invoke({            #Send masked user message to the model
+        "message": clean_test_markers(state["masked_message"])
+    })
+   
+    return {"route": decision.route}
 
 def answer_from_docs(state: AgentState) -> dict:
     """Answer from retrieved documents, using conversation history to resolve follow-ups."""
@@ -181,27 +173,66 @@ def planner(state:AgentState) -> dict:
     if "[force_error]" in state["masked_message"].lower(): #test hook for r-11
         raise RuntimeError("forced failure")
     attempts = state.get("attempts", 0) + 1
-    #STUB: thanu/paul role promtp, record lookup and retrival go here
+
+    retriever = make_retriever(k=3)
+    documents = retrieve_documents(state["masked_message"], retriever)
+    results = format_results(documents)
+    context = results["context"]
+    sources = results["sources"]
+    review = state.get("review") or {}
+    feedback = review.get("feedback") or "None"
+
+    message = clean_test_markers(state["masked_message"])
+    worker_chain = make_worker_chain()
+    drafts = worker_chain.invoke({
+        "message": message,
+        "record": state["record"],
+        "retrieved_text": context,
+        "feedback": feedback
+    })
+
+    action = drafts.pending_action.model_dump()
+    action["employee_id"] = state["employee_id"]   
+    action["simulated"] = True
+           
     return{
         "attempts": attempts,
-        "draft": f"(stub) draft #{attempts}",
-        "pending_action": {
-            "action": "create_access_task",
-            "employee_id": state.get("employee_id", ""),
-            "system": "stub-system",
-            "access_level": "standard",
-            "details": "Create an access task (stub)",
-            "simulated": True
-        },
+        "draft": drafts.draft,
+        "pending_action": action,
+        "retrieved_text": context,
+        "retrieved_ids": sources,
     }
 
 def reviewer(state: AgentState) -> dict:
-    """Checl the draft against policy and record facts"""
-    text = state["masked_message"].lower() #Pauls review prompt goes here (r-09)
+    """Check the draft against policy and record facts"""
+    text = state["masked_message"].lower() 
     attempts = state.get("attempts", 0)
     if "[always_reject]" in text or ("[force_review_fail]" in text and attempts < 2):
         return {"review": {"approved": False, "feedback": "(stub) needs more detail"}}
-    return{"review": {"approved": True, "feedback":""}}
+
+    record = state["record"]
+
+    # Hard rules for privileged access. 
+    if state.get("route") == "privileged_access":
+        if record.get("worker_type") == "contractor":
+            return {"review": {"approved": False, "feedback":
+                    "Contractors cannot receive privileged access without a written exception (CON-002)."}}
+        if record.get("training_complete") != "yes" or record.get("mfa_enabled") != "yes":
+            return {"review": {"approved": False, "feedback":
+                    "Privileged access needs completed security training and MFA turned on (SEC-001)."}}
+
+    message = clean_test_markers(state["masked_message"])
+
+    reviewer_chain = make_review_chain()
+    result = reviewer_chain.invoke({
+        "message": message,
+        "record": state["record"],
+        "retrieved_text": state["retrieved_text"],
+        "draft": state["draft"],
+        "pending_action": state["pending_action"],
+    })
+           
+    return{"review": {"approved": result.approved, "feedback":result.feedback}}
 
 def human_approval(state: AgentState) -> dict:
     """Pause the graph and show a person what is about to happen (R-10)."""
@@ -219,8 +250,9 @@ def execute_action(state: AgentState) -> dict:
     approval = state.get("approval") or {}
     if approval.get("approved") is not True:    # the line to point to for R-10
         raise PermissionError("write attempted without an approved pause")
-    # STUB: B's write tool (R-08) is called here
-    text = "SIMULATED: access task created. Nothing happened in the real world."
+    task = create_access_task(state["pending_action"])
+    text = (f"SIMULATED: access task {task['task_id']} created. "
+        "Nothing happened in the real world.")
     return {"outcome": "submitted_simulated", **reply(text)}
 
 def escalate(state:AgentState)-> dict:
