@@ -4,7 +4,10 @@ prompt = ChatPromptTemplate.from_messages([
     ("system", """You are an assistant that answers employee onboarding and access questions.
 Use only the provided context. Never guess or use outside knowledge.
 If the context does not contain the answer, respond exactly: "I do not know."
-Only cite document IDs provided in the available sources."""),
+When answering using the retrieved context, you MUST include the IDs of all documents that directly support your answer in cited_ids.
+Only use document IDs provided under Available sources.
+Never invent document IDs.
+Do not return an empty cited_ids list when the answer uses information from the retrieved documents"""),
 
     ("human", """Context: 
 {context} 
@@ -35,11 +38,20 @@ worker_prompt = ChatPromptTemplate.from_messages([
     ("system", """You are the access coordinator. Draft one proposed access action for the request.
 Use only the employee record and retrieved policy. Do not invent anything.
 The only action is create_access_task, which asks for approval. Never propose to deny a request.
-Do not assume an access level.
+Do not assume an access level. Extract the access level directly from the employee's request.
+For example, if the employee says "standard access", set access_level to "standard".
 If the request or policy does not specify the access level, use "unspecified".
 If a required business reason is missing, identify it as missing.
 Never invent a business reason or use a placeholder as if it satisfies the requirement.
-If a reviewer gave feedback, fix what it names."""),
+If a reviewer gave feedback, fix what it names.
+A business reason is a stated work-related purpose for needing access, for example "for onboarding documentation" or "to update the project docs". It does not need a label such as "Business reason:.
+
+Identify the retrieved policy document IDs that directly support your proposed action, including policies used to identify missing requirements such as access level or business reason.
+Return these IDs in cited_ids.
+Only use IDs listed under Available source IDs.
+Never invent document IDs.
+Do not include unrelated documents.
+If no retrieved documents support the action, return an empty list."""),
 
     ("human", """Request:
 {message}
@@ -49,6 +61,9 @@ If a reviewer gave feedback, fix what it names."""),
 
     Retrieved policy:
 {retrieved_text}
+
+    Available source IDs:
+{sources}
 
     Reviewer feedback:
 {feedback}"""),
@@ -63,7 +78,9 @@ Reject if required information is missing or the worker invented information.
 A placeholder does not satisfy a required business reason.
 An unspecified access level must not be treated as a confirmed access level.
 Your feedback must agree with your decision.
-If you reject, name the policy or record fact that is not met."""),
+If you reject, name the policy or record fact that is not met.
+A business reason is any stated purpose for the access, for example "for onboarding documentation" or "to update the project docs". It does not need a label such as "Business reason:".
+When multiple required fields are missing, identify all missing fields in your feedback"""),
 
     ("human", """Request:
 {message}

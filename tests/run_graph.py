@@ -35,10 +35,10 @@ if __name__ == "__main__":
     graph = build_graph()
     tests = [
         ("1 answered from docs",       "What is the contractor access policy?", True,  "t1"),
-        ("2 tool route, approved",     "Give me access to the wiki",            True,  "t2"),
-        ("3 tool route, rejected",     "Give me access to the wiki",            False, "t3"),
-        ("4 forced failure",           "Give me access [force_error]",          None,  "t4"),
-        ("5 review loop, passes",      "Give me access [force_review_fail]",    True,  "t5"),
+        ("2 tool route, approved", "Give me standard access to the wiki for onboarding documentation", True, "t2"),
+        ("3 tool route, rejected", "Give me standard access to the wiki for onboarding documentation", False, "t3"),
+        ("4 forced failure", "Give me access [force_error]", None, "t4"),
+        ("5 review loop, passes", "[force_review_fail] Give me standard access to the wiki for onboarding documentation", True, "t5"),
         ("6 review loop, hits limit",  "Give me access [always_reject]",        None,  "t6"),
         ("7 manager approval missing", "Access please, no manager approval",    None,  "t7"),
         ("9 not in the documents",     "What is the annual leave policy? How many days do I get?", None, "t9"),
