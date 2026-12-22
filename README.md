@@ -49,6 +49,19 @@ flowchart TD
     error --> finish7([END])
 ```
 
+## Scenario results summary
+
+| Scenario | Route | Outcome | Result |
+|---|---|---|---|
+| S1 | `policy_question` | `answered` | Standard employee access answer; ACC-002 and HR-001 cited in the recorded run |
+| S2 | `standard_employee` | `submitted_simulated` | Approved in Streamlit; simulated action only |
+| S3 | `standard_employee` | `rejected_by_person` | Rejected in Streamlit; nothing submitted |
+| S4 | `policy_question` | `unknown` | Returned “I do not know” |
+| S5 | `standard_employee` | `submitted_simulated` | Reviewer retry passed; simulated action approved |
+| S6a–S6b | `policy_question` | `answered` | Follow-up answered in the same conversation; S6b had empty `cited_ids` in the recorded run |
+| S7 | `standard_employee` | `error` | Returned a readable error message |
+
+See [scenarios.md](scenarios.md) for the inputs, expected results, actual results, and improvement notes.
 
 ## Project data
 
@@ -64,6 +77,13 @@ flowchart TD
 - An AWS profile named `rag-course` (the default in `src/config.py`)
 
 The app uses Amazon Nova Lite for chat, Titan Text Embeddings for retrieval, and a local Chroma database stored in `chroma/`. Docker is not required by the current configuration.
+
+## Models and cost
+
+- AWS Region: `us-east-1`
+- Chat model ID: `amazon.nova-lite-v1:0`
+- Embedding model ID: `amazon.titan-embed-text-v2:0`
+- AWS monthly budget usage shown so far: 0.04% of a $5 budget (displayed as $0.00). This is month-to-date account usage, not an isolated per-run measurement.
 
 ## Setup
 
@@ -111,6 +131,6 @@ python -m streamlit run app.py
 
 Enter an employee ID in the sidebar. The app displays retrieved policy sources, request status, and simulated approval actions.
 
-## Scenario results
+## Detailed results
 
-See `scenarios.md` for expected and actual scenario outcomes, including approval, rejection, unknown-answer, review-retry, memory, and failure cases.
+See [scenarios.md](scenarios.md) for the full scenario inputs and outcomes.
