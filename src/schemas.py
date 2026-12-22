@@ -34,6 +34,12 @@ class WorkerDecision(BaseModel):
     pending_action: pendingAction = Field(
         description="The proposed action."
     )
+    cited_ids: list[str] = Field(
+        default_factory=list,
+        description=(
+            "IDs of retrieved policy documents that directly support the proposed action. "
+            "Only use IDs provided in the retrieved sources.")
+        )
 
 class TriageDecision(BaseModel):
     route: Literal["policy_question", "standard_employee", "contractor", "privileged_access", "manager_approval_missing"] = Field(

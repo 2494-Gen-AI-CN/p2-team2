@@ -188,6 +188,7 @@ def planner(state:AgentState) -> dict:
         "message": message,
         "record": state["record"],
         "retrieved_text": context,
+        "sources": sources,
         "feedback": feedback
     })
 
@@ -195,12 +196,20 @@ def planner(state:AgentState) -> dict:
     action["employee_id"] = state["employee_id"]   
     action["simulated"] = True
            
-    return{
+    bad_citations = validate_citations(drafts, sources)
+    cited = [doc_id for doc_id in drafts.cited_ids if doc_id not in bad_citations]
+
+    if bad_citations:
+        log.warning("Worker returned invalid citation IDs: %s", bad_citations)
+
+    return {
         "attempts": attempts,
         "draft": drafts.draft,
         "pending_action": action,
         "retrieved_text": context,
         "retrieved_ids": sources,
+        "cited_ids": cited,
+        "bad_citations": bad_citations,
     }
 
 def reviewer(state: AgentState) -> dict:
