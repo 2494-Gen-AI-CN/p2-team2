@@ -2,8 +2,8 @@
 
 from langchain_aws import ChatBedrockConverse
 from src.config import CHAT_MODEL_ID, REGION, AWS_PROFILE
-from src.schemas import GroundResponse
-from src.prompts import prompt
+from src.schemas import GroundResponse, ReviewDecision, TriageDecision, WorkerDecision
+from src.prompts import prompt, triage_prompt, worker_prompt, reviewer_prompt
 
 def make_model():
     """Initialize Amazon Bedrock model"""
@@ -24,6 +24,36 @@ def make_grounded_chain():
     """Connect the prompt template to the structured-output model."""
     model = make_grounded_model()
     return prompt | model
+
+def make_triage_model():
+    """Configure the model to return responses matching TriageDecision."""
+    model = make_model()
+    return model.with_structured_output(TriageDecision)
+
+def make_triage_chain():
+    """Connect the prompt template to the structured-output model."""
+    model = make_triage_model()
+    return triage_prompt | model
+
+def make_review_model():
+    """Configure the model to return responses matching ReviewDecision."""
+    model = make_model()
+    return model.with_structured_output(ReviewDecision)
+
+def make_review_chain():
+    """Connect the prompt template to the structured-output model."""
+    model = make_review_model()
+    return reviewer_prompt | model
+
+def make_worker_model():
+    """Configure the model to return responses matching WorkerDecision."""
+    model = make_model()
+    return model.with_structured_output(WorkerDecision)
+
+def make_worker_chain():
+    """Connect the prompt template to the structured-output model."""
+    model = make_worker_model()
+    return worker_prompt | model
 
 def validate_citations(response, retrieved_ids):
     """Check that every cited document ID was actually retrieved."""
