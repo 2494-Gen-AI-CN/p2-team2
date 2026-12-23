@@ -130,7 +130,7 @@ def answer_from_docs(state: AgentState) -> dict:
             f"Follow-up question: {question}"
         )
 
-    retriever = make_retriever(k=3)
+    retriever = make_retriever(k=5)
     documents = retrieve_documents(question, retriever)
     results = format_results(documents)
 
